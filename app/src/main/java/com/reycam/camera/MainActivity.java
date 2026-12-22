@@ -34,6 +34,7 @@ import androidx.camera.video.MediaStoreOutputOptions;
 import androidx.camera.video.PendingRecording;
 import androidx.camera.video.Quality;
 import androidx.camera.video.QualitySelector;
+import androidx.camera.video.FallbackStrategy;
 import androidx.camera.video.Recorder;
 import androidx.camera.video.Recording;
 import androidx.camera.video.VideoCapture;
@@ -138,7 +139,7 @@ public class MainActivity extends ComponentActivity {
             cameraProvider=future.get();
             Preview preview=new Preview.Builder().build(); preview.setSurfaceProvider(previewView.getSurfaceProvider());
             imageCapture=new ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY).build();
-            Recorder recorder=new Recorder.Builder().setQualitySelector(QualitySelector.from(selectedQuality,Quality.FHD,Quality.HD,Quality.SD)).build();
+            Recorder recorder=new Recorder.Builder().setQualitySelector(QualitySelector.from(selectedQuality,FallbackStrategy.lowerQualityOrHigherThan(Quality.SD))).build();
             videoCapture=VideoCapture.withOutput(recorder);
             CameraSelector selector=frontCamera?CameraSelector.DEFAULT_FRONT_CAMERA:CameraSelector.DEFAULT_BACK_CAMERA;
             cameraProvider.unbindAll(); camera=cameraProvider.bindToLifecycle(this,selector,preview,imageCapture,videoCapture);
