@@ -122,6 +122,8 @@ public class MainActivity extends ComponentActivity {
         TextView brand=text("REYCAM",17); brand.setTypeface(null,1); brand.setLetterSpacing(.12f);
         topLine.addView(brand,new LinearLayout.LayoutParams(0,dp(42),1));
         TextView ev=pill("EV  0.0"); topLine.addView(ev); top.addView(topLine);
+        statusText=text("KAMERA SIAP",10); statusText.setGravity(Gravity.CENTER_VERTICAL);
+        statusText.setPadding(dp(4),dp(2),dp(4),dp(4)); top.addView(statusText);
         LinearLayout tools=new LinearLayout(this); tools.setGravity(Gravity.CENTER_VERTICAL); tools.setPadding(0,dp(8),0,dp(4));
         TextView format=pill("2K  RES   30 FPS"); format.setOnClickListener(v->showFormatPanel());
         tools.addView(format);
