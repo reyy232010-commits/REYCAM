@@ -5,6 +5,9 @@ import android.content.ContentValues;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.RectF;
+import android.graphics.drawable.GradientDrawable;
+import android.animation.ValueAnimator;
+import android.view.animation.DecelerateInterpolator;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -67,6 +70,9 @@ public class MainActivity extends ComponentActivity {
     private Quality selectedQuality = Quality.FHD;
     private String selectedLook = "NATURAL";
     private int selectedFps = 30;
+    private LinearLayout formatPanel;
+    private ValueAnimator zoomAnimator;
+    private TextView modeLabel;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -94,37 +100,76 @@ public class MainActivity extends ComponentActivity {
         parent.addView(row, new LinearLayout.LayoutParams(-1, dp(50)));
     }
 
+    private GradientDrawable shape(int color, int stroke, int radius) {
+        GradientDrawable d = new GradientDrawable(); d.setColor(color); d.setCornerRadius(dp(radius));
+        if (stroke != 0) d.setStroke(dp(1), stroke); return d;
+    }
+    private TextView pill(String label) {
+        TextView t=text(label,12); t.setGravity(Gravity.CENTER); t.setPadding(dp(13),dp(9),dp(13),dp(9));
+        t.setBackground(shape(0xCC111116,0xFF34343B,28)); return t;
+    }
     private void buildUi() {
-        FrameLayout root = new FrameLayout(this); root.setBackgroundColor(Color.BLACK);
-        previewView = new PreviewView(this); previewView.setScaleType(PreviewView.ScaleType.FILL_CENTER);
+        FrameLayout root=new FrameLayout(this); root.setBackgroundColor(Color.BLACK);
+        previewView=new PreviewView(this); previewView.setScaleType(PreviewView.ScaleType.FILL_CENTER);
         previewView.setImplementationMode(PreviewView.ImplementationMode.COMPATIBLE);
-        root.addView(previewView, new FrameLayout.LayoutParams(-1,-1));
-        tintView = new View(this); tintView.setBackgroundColor(Color.TRANSPARENT); tintView.setAlpha(.22f);
-        root.addView(tintView, new FrameLayout.LayoutParams(-1,-1));
+        root.addView(previewView,new FrameLayout.LayoutParams(-1,-1));
+        tintView=new View(this); tintView.setBackgroundColor(Color.TRANSPARENT); tintView.setAlpha(.22f);
+        root.addView(tintView,new FrameLayout.LayoutParams(-1,-1));
 
-        LinearLayout panel = new LinearLayout(this); panel.setOrientation(LinearLayout.VERTICAL); panel.setPadding(dp(10),dp(8),dp(10),dp(8));
-        panel.setBackgroundColor(0xD9000000);
-        TextView brand = text("REYCAM  /  PROFESSIONAL",20); brand.setGravity(Gravity.CENTER); brand.setLetterSpacing(.12f); panel.addView(brand);
-        statusText = text("KAMERA SIAP • TAP UNTUK FOKUS",11); statusText.setGravity(Gravity.CENTER); panel.addView(statusText);
-        zoomText = text("1.0×",13); zoomText.setGravity(Gravity.CENTER); panel.addView(zoomText);
-        addRow(panel, zoomButton("0.5×",.5f), zoomButton("1×",1f), zoomButton("2×",2f), zoomButton("3×",3f), zoomButton("5×",5f));
-        addRow(panel, actionButton("FOTO", v -> takePhoto()), actionButton("GANTI KAMERA", v -> switchCamera()), actionButton("GALERI", v -> openGallery()));
-        addRow(panel, actionButton("VIDEO", v -> toggleVideo()), actionButton("CINEMATIC", v -> setLook("CINEMATIC")), actionButton("AUTO", v -> { selectedLook="NATURAL"; updateLook(); }));
-        addRow(panel, actionButton("DINGIN", v -> setLook("COOL")), actionButton("SANGAT DINGIN", v -> setLook("VERY COOL")), actionButton("HANGAT", v -> setLook("WARM")));
-        addRow(panel, actionButton("SANGAT HANGAT", v -> setLook("VERY WARM")), actionButton("NATURAL", v -> setLook("NATURAL")), actionButton("FOKUS AUTO", v -> { if(camera!=null) camera.getCameraControl().cancelFocusAndMetering(); status("Autofocus aktif"); }));
-        TextView qualityLabel = text("KUALITAS VIDEO",11); panel.addView(qualityLabel);
-        addRow(panel, qualityButton("HD",Quality.HD), qualityButton("2K*",Quality.FHD), qualityButton("4K",Quality.UHD), actionButton("8K*",v -> status("8K tidak tersedia melalui CameraX pada perangkat/build ini; tidak akan dipalsukan.")));
-        TextView fpsLabel = text("FRAME RATE • 30 FPS default; 60/120 bergantung dukungan sensor",10); panel.addView(fpsLabel);
-        addRow(panel, fpsButton(30), fpsButton(60), fpsButton(120), actionButton("INFO",v -> showCapabilities()));
-        TextView zoomLabel = text("ZOOM HALUS",10); panel.addView(zoomLabel);
-        SeekBar zoomSeek = new SeekBar(this); zoomSeek.setMax(450); zoomSeek.setProgress(50); panel.addView(zoomSeek);
-        zoomSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){ public void onProgressChanged(SeekBar b,int p,boolean u){ if(u) applyZoom(.5f+p/100f); } public void onStartTrackingTouch(SeekBar b){} public void onStopTrackingTouch(SeekBar b){} });
-        recordText = text("● SIAP MEREKAM",12); recordText.setGravity(Gravity.CENTER); panel.addView(recordText);
+        LinearLayout top=new LinearLayout(this); top.setOrientation(LinearLayout.VERTICAL); top.setPadding(dp(16),dp(12),dp(16),dp(8));
+        top.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xCC000000,0x00000000}));
+        LinearLayout topLine=new LinearLayout(this); topLine.setGravity(Gravity.CENTER_VERTICAL);
+        TextView brand=text("REYCAM",17); brand.setTypeface(null,1); brand.setLetterSpacing(.12f);
+        topLine.addView(brand,new LinearLayout.LayoutParams(0,dp(42),1));
+        TextView ev=pill("EV  0.0"); topLine.addView(ev); top.addView(topLine);
+        LinearLayout tools=new LinearLayout(this); tools.setGravity(Gravity.CENTER_VERTICAL); tools.setPadding(0,dp(8),0,dp(4));
+        TextView format=pill("2K  RES   30 FPS"); format.setOnClickListener(v->showFormatPanel());
+        tools.addView(format);
+        TextView ai=pill("AI"); ai.setTextColor(0xFFFFD84A); LinearLayout.LayoutParams aip=new LinearLayout.LayoutParams(-2,-2); aip.leftMargin=dp(8); tools.addView(ai,aip);
+        View gap=new View(this); tools.addView(gap,new LinearLayout.LayoutParams(0,1,1));
+        TextView flash=pill("✦"); tools.addView(flash);
+        TextView lut=pill("LUT"); lut.setTextColor(0xFFFFD84A); LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-2); lp.leftMargin=dp(6); tools.addView(lut,lp); lut.setOnClickListener(v->showLookPanel());
+        TextView more=pill("•••"); LinearLayout.LayoutParams mp=new LinearLayout.LayoutParams(-2,-2); mp.leftMargin=dp(6); tools.addView(more,mp); more.setOnClickListener(v->showCapabilities());
+        top.addView(tools); root.addView(top,new FrameLayout.LayoutParams(-1,-2,Gravity.TOP));
 
-        HorizontalScrollView scroll = new HorizontalScrollView(this); scroll.setFillViewport(true); scroll.addView(panel);
-        FrameLayout.LayoutParams pp = new FrameLayout.LayoutParams(-1, dp(390), Gravity.BOTTOM); root.addView(scroll,pp);
-        previewView.setOnTouchListener((v,e)-> { if(e.getAction()==MotionEvent.ACTION_UP) focusAt(e.getX(),e.getY()); return true; });
+        LinearLayout bottom=new LinearLayout(this); bottom.setOrientation(LinearLayout.VERTICAL); bottom.setGravity(Gravity.CENTER_HORIZONTAL); bottom.setPadding(dp(18),dp(10),dp(18),dp(22));
+        bottom.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,new int[]{0xE6000000,0x00000000}));
+        zoomText=text("1.0×",13); zoomText.setGravity(Gravity.CENTER); zoomText.setTypeface(null,1);
+        LinearLayout zoomRow=new LinearLayout(this); zoomRow.setGravity(Gravity.CENTER); zoomRow.addView(zoomButton("0.5×",.5f)); zoomRow.addView(zoomButton("1×",1f)); zoomRow.addView(zoomButton("2×",2f)); zoomRow.addView(zoomButton("3×",3f)); zoomRow.addView(zoomButton("5×",5f));
+        bottom.addView(zoomRow); bottom.addView(zoomText);
+        SeekBar zoomSeek=new SeekBar(this); zoomSeek.setMax(450); zoomSeek.setProgress(50); zoomSeek.setProgressTintList(android.content.res.ColorStateList.valueOf(0xFFFFD84A)); bottom.addView(zoomSeek,new LinearLayout.LayoutParams(dp(250),dp(24)));
+        zoomSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onProgressChanged(SeekBar b,int p,boolean u){if(u)applyZoom(.5f+p/100f);}public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}});
+        LinearLayout shutterRow=new LinearLayout(this); shutterRow.setGravity(Gravity.CENTER_VERTICAL); shutterRow.setPadding(dp(10),dp(8),dp(10),dp(8));
+        TextView gallery=pill("▢"); gallery.setOnClickListener(v->openGallery()); shutterRow.addView(gallery);
+        View spacer=new View(this); shutterRow.addView(spacer,new LinearLayout.LayoutParams(0,1,1));
+        TextView shutter=text("●",34); shutter.setGravity(Gravity.CENTER); shutter.setTextColor(0xFFFF3B30); shutter.setBackground(shape(0xFF25252A,0xFF77777D,60));
+        shutter.setOnClickListener(v->{if(recordingNow)toggleVideo();else if("FOTO".equals(modeLabel.getText().toString()))takePhoto();else toggleVideo();});
+        shutterRow.addView(shutter,new LinearLayout.LayoutParams(dp(82),dp(82)));
+        View spacer2=new View(this); shutterRow.addView(spacer2,new LinearLayout.LayoutParams(0,1,1));
+        TextView flip=pill("↻"); flip.setOnClickListener(v->switchCamera()); shutterRow.addView(flip); bottom.addView(shutterRow);
+        LinearLayout modes=new LinearLayout(this); modes.setGravity(Gravity.CENTER); modes.setPadding(dp(8),dp(6),dp(8),dp(6)); modes.setBackground(shape(0xCC111116,0xFF34343B,30));
+        modeLabel=text("FOTO",12); modeLabel.setTextColor(0xFFFFD84A); modeLabel.setPadding(dp(14),dp(8),dp(14),dp(8));
+        TextView video=text("VIDEO",12); video.setPadding(dp(14),dp(8),dp(14),dp(8)); video.setOnClickListener(v->{modeLabel.setText("VIDEO");status("MODE VIDEO");});
+        TextView cinematic=text("SINEMATIK",12); cinematic.setPadding(dp(14),dp(8),dp(14),dp(8)); cinematic.setOnClickListener(v->{modeLabel.setText("VIDEO");setLook("CINEMATIC");status("MODE SINEMATIK • efek preview");});
+        modeLabel.setOnClickListener(v->{modeLabel.setText("FOTO");}); modes.addView(modeLabel); modes.addView(cinematic); modes.addView(video); bottom.addView(modes);
+        recordText=text("SIAP MEREKAM",10); recordText.setGravity(Gravity.CENTER); bottom.addView(recordText);
+        root.addView(bottom,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
+        previewView.setOnTouchListener((v,e)->{if(e.getAction()==MotionEvent.ACTION_UP)focusAt(e.getX(),e.getY());return true;});
         setContentView(root);
+    }
+
+    private void showFormatPanel() {
+        String[] items={"HD  •  720p","FHD  •  1080p","2K  •  profil terdekat","4K  •  jika didukung","8K  •  tidak tersedia di CameraX ini","24 FPS","30 FPS","60 FPS","120 FPS"};
+        new android.app.AlertDialog.Builder(this).setTitle("FORMAT REYCAM").setItems(items,(d,w)->{
+            if(w==0)selectedQuality=Quality.HD; else if(w==1||w==2)selectedQuality=Quality.FHD; else if(w==3)selectedQuality=Quality.UHD;
+            else if(w>=5)selectedFps=new int[]{24,30,60,120}[w-5];
+            if(w<=4){if(camera!=null&&!recordingNow)startCamera();status(items[w]+" • profil aktual mengikuti perangkat");}
+            else status(selectedFps+" FPS dipilih; belum dijamin diterapkan pada encoder.");
+        }).setNegativeButton("TUTUP",null).show();
+    }
+    private void showLookPanel() {
+        String[] looks={"NATURAL","COOL","VERY COOL","WARM","VERY WARM","CINEMATIC"};
+        new android.app.AlertDialog.Builder(this).setTitle("LOOK / LUT PREVIEW").setItems(looks,(d,w)->setLook(looks[w])).setNegativeButton("TUTUP",null).show();
     }
 
     private Button actionButton(String s, View.OnClickListener l) { Button b=button(s); b.setTextSize(10); b.setOnClickListener(l); return b; }
@@ -146,7 +191,16 @@ public class MainActivity extends ComponentActivity {
             zoom=1f; applyZoom(zoom); status("KAMERA AKTIF • "+(frontCamera?"DEPAN":"BELAKANG"));
         } catch(Exception e){ status("Kamera gagal: "+e.getMessage()); Toast.makeText(this,"Kamera tidak dapat dibuka",Toast.LENGTH_LONG).show(); } },ContextCompat.getMainExecutor(this));
     }
-    private void applyZoom(float z) { if(camera==null)return; float min=camera.getCameraInfo().getZoomState().getValue().getMinZoomRatio(); float max=camera.getCameraInfo().getZoomState().getValue().getMaxZoomRatio(); zoom=Math.max(min,Math.min(max,z)); camera.getCameraControl().setZoomRatio(zoom); zoomText.setText(String.format(Locale.US,"%.1f×",zoom)); }
+    private void applyZoom(float z) {
+        if(camera==null)return;
+        float min=camera.getCameraInfo().getZoomState().getValue().getMinZoomRatio();
+        float max=camera.getCameraInfo().getZoomState().getValue().getMaxZoomRatio();
+        final float target=Math.max(min,Math.min(max,z));
+        if(zoomAnimator!=null)zoomAnimator.cancel();
+        zoomAnimator=ValueAnimator.ofFloat(zoom,target); zoomAnimator.setDuration(260); zoomAnimator.setInterpolator(new DecelerateInterpolator());
+        zoomAnimator.addUpdateListener(a->{zoom=(Float)a.getAnimatedValue();camera.getCameraControl().setZoomRatio(zoom);zoomText.setText(String.format(Locale.US,"%.1f×",zoom));});
+        zoomAnimator.start();
+    }
     private void switchCamera() { if(recordingNow){status("Hentikan video sebelum mengganti kamera");return;} frontCamera=!frontCamera; startCamera(); }
     private void focusAt(float x,float y) { if(camera==null)return; MeteringPoint p=previewView.getMeteringPointFactory().createPoint(x,y); FocusMeteringAction a=new FocusMeteringAction.Builder(p,FocusMeteringAction.FLAG_AF|FocusMeteringAction.FLAG_AE).setAutoCancelDuration(3,TimeUnit.SECONDS).build(); camera.getCameraControl().startFocusAndMetering(a); status("FOKUS MANUAL • AREA DIPILIH"); }
 
